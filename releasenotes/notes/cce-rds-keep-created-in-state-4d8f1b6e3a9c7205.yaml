@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    **[CCE]** Keep ``resource/opentelekomcloud_cce_cluster_v3`` in state as tainted when waiting for the created cluster fails
+  - |
+    **[CCE]** Fix a crash when refreshing ``resource/opentelekomcloud_cce_cluster_v3`` for a cluster without endpoints
+  - |
+    **[RDS]** Keep ``resource/opentelekomcloud_rds_instance_v3`` in state as tainted when waiting for the created instance fails
+  - |
+    **[RDS]** Fix a crash when refreshing ``resource/opentelekomcloud_rds_instance_v3`` for an instance without SSL status

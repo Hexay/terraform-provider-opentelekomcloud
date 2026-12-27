@@ -528,12 +528,12 @@ func resourceRdsInstanceV3Create(ctx context.Context, d *schema.ResourceData, me
 		r = created
 	}
 
+	d.SetId(r.Instance.Id)
+
 	timeout := d.Timeout(schema.TimeoutCreate)
 	if err := instances.WaitForJobCompleted(client, int(timeout.Seconds()), r.JobId); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(r.Instance.Id)
 
 	if common.HasFilledOpt(d, "tag") {
 		rdsInstance, err := GetRdsInstance(client, r.Instance.Id)
@@ -1256,7 +1256,7 @@ func resourceRdsInstanceV3Read(ctx context.Context, d *schema.ResourceData, meta
 		d.Set("created", rdsInstance.Created),
 		d.Set("ha_replication_mode", rdsInstance.Ha.ReplicationMode),
 		d.Set("lower_case_table_names", d.Get("lower_case_table_names").(string)),
-		d.Set("ssl_enable", *rdsInstance.EnableSSL),
+		d.Set("ssl_enable", rdsInstance.EnableSSL),
 	)
 
 	if v, ok := d.GetOk("restore_from_backup"); ok {

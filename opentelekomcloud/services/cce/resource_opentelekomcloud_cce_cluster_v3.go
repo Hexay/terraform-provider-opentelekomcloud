@@ -605,6 +605,8 @@ func resourceCCEClusterV3Create(ctx context.Context, d *schema.ResourceData, met
 		return fmterr.Errorf("error creating opentelekomcloud Cluster: %w", err)
 	}
 
+	d.SetId(create.Metadata.Id)
+
 	log.Printf("[DEBUG] Waiting for opentelekomcloud CCE cluster (%s) to become available", create.Metadata.Id)
 
 	stateConf := &resource.StateChangeConf{
@@ -620,7 +622,6 @@ func resourceCCEClusterV3Create(ctx context.Context, d *schema.ResourceData, met
 	if err != nil {
 		return fmterr.Errorf("error creating OpenTelekomCloud CCE cluster: %s", err)
 	}
-	d.SetId(create.Metadata.Id)
 
 	if ignore := d.Get("ignore_addons").(bool); !ignore {
 		if err := waitForInstalledAddons(ctx, d, config); err != nil {
@@ -655,9 +656,18 @@ func resourceCCEClusterV3Read(ctx context.Context, d *schema.ResourceData, meta 
 		return fmterr.Errorf("error retrieving opentelekomcloud CCE: %w", err)
 	}
 
+	var endpoint clusters.Endpoints
+	if len(cluster.Status.Endpoints) > 0 {
+		endpoint = cluster.Status.Endpoints[0]
+	}
+	var eniNetwork clusters.EniNetworkSpec
+	if cluster.Spec.EniNetwork != nil {
+		eniNetwork = *cluster.Spec.EniNetwork
+	}
+
 	eip := ""
-	if cluster.Status.Endpoints[0].External != "" {
-		endpointURL, err := url.Parse(cluster.Status.Endpoints[0].External)
+	if endpoint.External != "" {
+		endpointURL, err := url.Parse(endpoint.External)
 		if err != nil {
 			return fmterr.Errorf("error parsing endpoint URL: %w", err)
 		}
@@ -680,14 +690,14 @@ func resourceCCEClusterV3Read(ctx context.Context, d *schema.ResourceData, meta 
 		d.Set("highway_subnet_id", cluster.Spec.HostNetwork.HighwaySubnet),
 		d.Set("container_network_type", cluster.Spec.ContainerNetwork.Mode),
 		d.Set("container_network_cidr", cluster.Spec.ContainerNetwork.Cidr),
-		d.Set("eni_subnet_id", cluster.Spec.EniNetwork.SubnetId),
-		d.Set("eni_subnet_cidr", cluster.Spec.EniNetwork.Cidr),
+		d.Set("eni_subnet_id", eniNetwork.SubnetId),
+		d.Set("eni_subnet_cidr", eniNetwork.Cidr),
 		d.Set("authentication_mode", cluster.Spec.Authentication.Mode),
 		d.Set("kubernetes_svc_ip_range", cluster.Spec.KubernetesSvcIpRange),
 		d.Set("kube_proxy_mode", cluster.Spec.KubeProxyMode),
-		d.Set("internal", cluster.Status.Endpoints[0].Internal),
-		d.Set("external", cluster.Status.Endpoints[0].External),
-		d.Set("external_otc", cluster.Status.Endpoints[0].ExternalOTC),
+		d.Set("internal", endpoint.Internal),
+		d.Set("external", endpoint.External),
+		d.Set("external_otc", endpoint.ExternalOTC),
 		d.Set("region", config.GetRegion(d)),
 		d.Set("eip", eip),
 		d.Set("enable_volume_encryption", cluster.Spec.EnableMasterVolumeEncryption),
@@ -698,6 +708,11 @@ func resourceCCEClusterV3Read(ctx context.Context, d *schema.ResourceData, meta 
 	)
 	if err := mErr.ErrorOrNil(); err != nil {
 		return fmterr.Errorf("error setting cce cluster fields: %w", err)
+	}
+
+	// A cluster that is still being created or failed to create has no API server to read the rest from.
+	if len(cluster.Status.Endpoints) == 0 {
+		return nil
 	}
 
 	cert, err := clusters.GetCert(client, d.Id())
